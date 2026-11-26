@@ -28,7 +28,10 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#mon{position:sticky;top:0;z-index:5}
+#mon{z-index:5}
+@media (min-width:700px) and (min-height:780px){#mon{position:sticky;top:0}}
+@media (max-width:600px){canvas{height:105px!important}#note{font-size:2rem!important}.card{padding:12px}}
+audio{width:100%;margin-top:8px}
 #note{font-size:2.6rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 #sub{font-family:var(--mono);font-size:.85rem;color:var(--mut)}
 .bar{position:relative;height:14px;background:var(--panel2);border-radius:7px;overflow:hidden;margin:6px 0 2px}
@@ -113,6 +116,12 @@ li{margin:3px 0}
     <div class="prog"><i id="exP"></i></div>
     <p id="exPh" style="font-weight:600"></p>
   </div>
+  <div class="card">
+    <h2>Grabarme y escucharme</h2>
+    <p class="mut">Mientras cantas te oyes por dentro del cráneo y suenas distinto. Grábate 20 segundos y escúchate: así reconoces tu timbre real y notas cuándo estás imitando a otro cantante.</p>
+    <div class="row"><button class="pri" id="recGo">Grabar 20 s</button><span id="recMsg" class="mut"></span></div>
+    <div id="recList"></div>
+  </div>
   <div class="card" id="exRes" hidden></div>
   <div class="card"><h2>Mi progreso</h2><div id="hist"></div></div>
 </section>
@@ -127,7 +136,8 @@ li{margin:3px 0}
       <b>Nota más aguda</b><div class="row"><select id="sHn"></select><select id="sHo"></select><button id="sHp">▶</button></div>
       <b>Tonalidad original</b><div class="row"><select id="sKey"></select></div>
     </div>
-    <button class="pri" id="sGo">Calcular mi tono</button>
+    <div class="row"><button class="pri" id="sGo">Calcular mi tono</button><button id="sCap">Cantarla para medirla (30 s)</button></div>
+    <p class="mut" id="sCapMsg">O pon la canción en audífonos, toca “Cantarla para medirla” y canta encima el trozo más difícil: la app anota la nota más grave y la más aguda que sostuviste y te muestra dónde la estás cantando.</p>
   </div>
   <div class="card" id="sRes" hidden></div>
 </section>
@@ -171,7 +181,14 @@ li{margin:3px 0}
       <li>1 min de <b>Control de volumen</b>.</li>
       <li>Termina cantando un trozo de una canción en <b>tu</b> tono (pestaña Canción), mirando que el trazo se quede dentro de la franja verde.</li>
     </ol>
-    <h3>5. Cómo avanzar semana a semana</h3>
+    <h3>5. Dejar de imitar al cantante</h3>
+    <ol>
+      <li>Busca tu tono en la pestaña Canción y transporta la pista (en Ableton, en YouTube con una extensión de cambio de tono, o con la app de karaoke que uses).</li>
+      <li>Primero <b>habla</b> la letra con tu voz normal, en ritmo. Después cántala en “ma” o “nu”, sin letra, en tu tono. Recién al final la letra.</li>
+      <li>Canta a la mitad del volumen del original. El volumen y la rasposidad del cantante son lo primero que uno imita.</li>
+      <li>Grábate y compara con tu grabación de voz hablada: tu voz cantada debería sonar como la misma persona.</li>
+    </ol>
+    <h3>6. Cómo avanzar semana a semana</h3>
     <ul>
       <li><b>Semanas 1 y 2</b>: con la aguja a la vista. Nota larga y escala.</li>
       <li><b>Semanas 3 y 4</b>: la mitad de los ejercicios en “Sin mirar”. Agrega intervalos.</li>
@@ -200,7 +217,7 @@ try{S=Object.assign(S,JSON.parse(localStorage.getItem('mivoz')||'{}'))}catch(e){
 const save=()=>{try{localStorage.setItem('mivoz',JSON.stringify(S))}catch(e){}};
 
 /* ---------- audio ---------- */
-let ctx,analyser,buf,ybuf,micOn=false,frame={midi:null,db:-100};
+let ctx,analyser,buf,ybuf,micOn=false,micStream=null,frame={midi:null,db:-100};
 const listeners=new Set();
 function ensureCtx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=='running')ctx.resume();return ctx}
 async function startMic(){
@@ -210,6 +227,7 @@ async function startMic(){
   try{
     ensureCtx();
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    micStream=st;
     const src=ctx.createMediaStreamSource(st),hp=ctx.createBiquadFilter();
     hp.type='highpass';hp.frequency.value=60;
     analyser=ctx.createAnalyser();analyser.fftSize=2048;src.connect(hp);hp.connect(analyser);
@@ -251,6 +269,12 @@ function tone(m,ms){
   [[1,'triangle',1],[2,'sine',.45]].forEach(([k,ty,a])=>{
     const o=ctx.createOscillator(),og=ctx.createGain();o.type=ty;o.frequency.value=m2f(m)*k;og.gain.value=a;
     o.connect(og);og.connect(g);o.start(t);o.stop(t+d+.03)});
+}
+/* clic suave de tiempo (no se confunde con voz: dura 25 ms) */
+function click(when,hi){
+  ensureCtx();const t=ctx.currentTime+(when||0),o=ctx.createOscillator(),g=ctx.createGain();
+  o.frequency.value=hi?1500:1000;g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.0001,t+.025);
+  o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.03);
 }
 
 /* ---------- monitor ---------- */
@@ -314,8 +338,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 $('#micBtn').onclick=startMic;
 
 /* ---------- perfil ---------- */
-const TYPES=[['Bajo',40,64],['Barítono',45,69],['Tenor',48,72],['Contralto',53,77],['Mezzosoprano',57,81],['Soprano',60,84]];
-function voiceType(p){const c=(p.low+p.high)/2;let b=TYPES[0],bd=99;for(const t of TYPES){const d=Math.abs((t[1]+t[2])/2-c);if(d<bd){bd=d;b=t}}return b[0]}
+const TYPES=[['Bajo',40,64,'h'],['Barítono',45,69,'h'],['Tenor',48,72,'h'],['Contralto',53,77,'m'],['Mezzosoprano',57,81,'m'],['Soprano',60,84,'m']];
+function voiceType(p){const c=(p.tLow+p.tHigh)/2+1;let b=null,bd=99;for(const t of TYPES){if(p.sex&&t[3]!==p.sex)continue;const d=Math.abs((t[1]+t[2])/2-c);if(d<bd){bd=d;b=t}}return b[0]}
 function renderProfile(){
   const p=S.profile,el=$('#perfil');
   if(!p){el.innerHTML='<h2>Tu perfil de voz</h2><p class="mut">Todavía no mides tu voz. Sigue los 4 pasos de abajo (1 minuto en total). Antes, calienta 2 minutos con trino de labios (“brrr”) subiendo y bajando suave.</p>';return}
@@ -323,11 +347,13 @@ function renderProfile(){
    '<b>Rango total</b><span>'+nm(p.low)+' a '+nm(p.high)+' · '+(p.high-p.low)+' semitonos</span>'+
    '<b>Zona cómoda</b><span><span class="ok">'+nm(p.tLow)+' a '+nm(p.tHigh)+'</span></span>'+
    '<b>Voz hablada</b><span>'+(p.speak?nm(p.speak):'sin medir')+'</span>'+
-   '<b>Tipo aproximado</b><span>'+voiceType(p)+' (orientativo)</span>'+
+   '<b>Tu voz es</b><span><select id="sex" aria-label="Tipo de voz"><option value="">sin indicar</option><option value="h">masculina</option><option value="m">femenina</option></select></span>'+
+   '<b>Tipo aproximado</b><span>'+voiceType(p)+' (orientativo: lo confirma un profesor por timbre y pasajes, no solo por rango)</span>'+
    '<b>Volumen cómodo</b><span>'+(p.vol!=null?p.vol.toFixed(0)+' dB en tu micrófono ('+volZone(p.vol)[0]+')':'sin medir')+'</span>'+
    '<b>Medido</b><span>'+p.date+'</span></div>'+
    '<div class="row"><small>Ajustar zona cómoda:</small><button data-a="tLow,-1">grave −</button><button data-a="tLow,1">grave +</button><button data-a="tHigh,-1">aguda −</button><button data-a="tHigh,1">aguda +</button></div>'+
    '<p class="mut">En Ableton las octavas se escriben una más abajo: '+EN[p.tLow%12]+(Math.floor(p.tLow/12)-1)+' aquí es '+EN[p.tLow%12]+(Math.floor(p.tLow/12)-2)+' en Live.</p>';
+  const sx=el.querySelector('#sex');sx.value=p.sex||'';sx.onchange=()=>{p.sex=sx.value;save();renderProfile()};
   el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
     const [k,d]=b.dataset.a.split(',');const v=p[k]+ +d;
     if(v<p.low||v>p.high||(k==='tLow'&&v>p.tHigh-3)||(k==='tHigh'&&v<p.tLow+3))return;
@@ -354,15 +380,18 @@ $('#stGo').onclick=async()=>{
   mdata[s.k]=d;step++;
   if(step<STEPS.length){$('#stMsg').textContent='Listo. Sigue con el próximo paso.';showStep();return}
   // calcular perfil
-  const held={};['low','high','siren'].forEach(k=>{for(const n in mdata[k].ms)held[n]=(held[n]||0)+mdata[k].ms[n]});
-  const ns=Object.keys(held).map(Number).filter(n=>held[n]>=350).sort((a,b)=>a-b);
+  // Solo cuentan notas sostenidas ≥0,4 s y con vecinas cercanas: así un salto de octava del detector o un carraspeo no falsea el rango.
+  const heldOf=k=>{const h=mdata[k].ms;return Object.keys(h).map(Number).filter(n=>h[n]>=400).sort((a,b)=>a-b)};
+  const solid=a=>a.filter(n=>a.some(m=>m!==n&&Math.abs(m-n)<=4));
+  const L=solid(heldOf('low')),H=solid(heldOf('high')),si=mdata.siren.midi;
   step=0;showStep();
-  if(ns.length<2||ns[ns.length-1]-ns[0]<5){$('#stMsg').textContent='El rango salió demasiado chico para ser confiable. Repite sosteniendo cada nota un poco más.';mdata={};return}
-  const low=ns[0],high=ns[ns.length-1],sp=high-low,si=mdata.siren.midi;
-  let tLow=Math.round(pct(si,.1)),tHigh=Math.round(pct(si,.9));
+  if(!L.length||!H.length){$('#stMsg').textContent='No encontré notas sostenidas en el paso '+(!L.length?'2 (graves)':'3 (agudos)')+'. Repite la medición y sostén cada nota que bajas o subes como medio segundo.';mdata={};return}
+  const low=L[0],high=H[H.length-1],sp=high-low;
+  if(sp<7){$('#stMsg').textContent='El rango salió de solo '+sp+' semitonos, demasiado chico para ser confiable. Repite: en los pasos 2 y 3 baja y sube más, nota por nota.';mdata={};return}
+  // Zona cómoda: donde más tiempo pasó la sirena, dejando al menos 2 st libres abajo y 3 arriba (regla habitual de los profesores).
+  let tLow=Math.max(Math.round(pct(si,.15)),low+2),tHigh=Math.min(Math.round(pct(si,.85)),high-3);
   if(tHigh-tLow<5){tLow=low+Math.round(sp*.2);tHigh=high-Math.round(sp*.25)}
-  tLow=Math.max(low,tLow);tHigh=Math.min(high,tHigh);
-  S.profile={low,high,tLow,tHigh,speak:Math.round(median(mdata.speak.midi)),vol:median(mdata.siren.db),date:new Date().toLocaleDateString('es-CL')};
+  S.profile={low,high,tLow,tHigh,speak:Math.round(median(mdata.speak.midi)),vol:median(mdata.siren.db),sex:(S.profile&&S.profile.sex)||'',date:new Date().toLocaleDateString('es-CL')};
   mdata={};save();renderProfile();setRoot(null);
   $('#stMsg').textContent='Perfil guardado. Revisa arriba tu zona cómoda y pasa a Practicar.';
 };
@@ -396,10 +425,13 @@ $('#exGo').onclick=async()=>{
   busy=true;cancel=false;const ex=curEx(),key=$('#exSel').value,ph=$('#exPh');
   $('#exGo').textContent='Detener';$('#exRes').hidden=true;$('#exP').style.width='0';
   ph.textContent='Escucha…';await playPattern(ex);
-  if(!cancel){ph.textContent='Imagina la nota en tu cabeza…';await sleep(1300)}
+  if(!cancel){ph.textContent='Imagina la primera nota en tu cabeza…';await sleep(1200)}
+  const beat=Math.max(600,Math.min(ex.dur,900));
+  for(const n of [3,2,1]){if(cancel)break;ph.textContent='Respira… '+n;click(0,n===1);await sleep(beat)}
   const per=ex.pat.map(()=>({c:[],db:[]})),total=ex.pat.length*ex.dur,skip=ex.dur>2000?500:ex.dur*.35;
   if(!cancel){
-    ph.textContent='¡Canta!';if($('#blind').checked)$('#mon').classList.add('blind');
+    if(ex.pat.length>1)ex.pat.forEach((_,i)=>click(i*ex.dur/1000,i===0));
+    ph.textContent='¡Canta!'+(ex.pat.length>1?' (un clic marca cada nota)':'');if($('#blind').checked)$('#mon').classList.add('blind');
     await collect(total,(f,e)=>{const i=Math.min(ex.pat.length-1,Math.floor(e/ex.dur));target=root+ex.pat[i];
       if(f.midi!=null&&e-i*ex.dur>=skip){per[i].c.push((f.midi-target)*100);per[i].db.push(f.db)}},$('#exP'));
   }
@@ -409,13 +441,17 @@ $('#exGo').onclick=async()=>{
 };
 function showResult(key,ex,per){
   const el=$('#exRes');el.hidden=false;
+  // ¿Cantó en otra octava? Es común (voz grave contra referencia aguda). Se evalúa en su octava y se le avisa.
+  const raw=per.flatMap(x=>x.c),rb=raw.length?median(raw):0;let octTip='';
+  if(Math.abs(rb)>=900){const off=Math.round(rb/1200)*1200;per.forEach(x=>{x.c=x.c.map(c=>c-off)});
+    octTip='Cantaste '+(Math.abs(off)>1200?Math.abs(off/1200)+' octavas':'una octava')+' '+(off<0?'abajo':'arriba')+' de la referencia. Lo evalué en tu octava; para entrenar el oído intenta igualar la octava exacta.'}
   const all=per.flatMap(x=>x.c),dbs=per.flatMap(x=>x.db);
   if(all.length<8){el.innerHTML='<h2>Resultado</h2><p>No alcancé a escucharte. Canta más cerca del micrófono y empieza apenas diga “¡Canta!”.</p>';return}
   const meds=per.map(x=>x.c.length?median(x.c):null),got=meds.filter(x=>x!=null);
   const abs=mean(got.map(Math.abs)),bias=mean(got),inT=all.filter(c=>Math.abs(c)<=25).length/all.length*100;
   const stab=mean(per.filter(x=>x.c.length>3).map(x=>sd(x.c)))||0,vsd=sd(dbs),vr=pct(dbs,.95)-pct(dbs,.05);
   const score=Math.max(0,Math.round(100-abs*1.5));
-  const tips=[];
+  const tips=[];if(octTip)tips.push(octTip);
   if(Math.abs(bias)>120)tips.push('Cantaste lejos del objetivo (más de un semitono). Toca “Solo escuchar” un par de veces y tararea la nota muy suave antes de cantarla.');
   else if(bias<-15)tips.push('Tiendes a quedar <b>bajo</b> ('+bias.toFixed(0)+' cents). Respira más abajo, usa más aire y piensa que llegas a la nota desde arriba.');
   else if(bias>15)tips.push('Tiendes a quedar <b>alto</b> (+'+bias.toFixed(0)+' cents). Suelta mandíbula y cuello y baja un poco el volumen.');
@@ -455,21 +491,53 @@ function renderHist(){
 $('#sLo').value=3;$('#sHo').value=4;$('#sLn').value=9;$('#sHn').value=4;
 const sMidi=(n,o)=>12*(+$(o).value+1)+ +$(n).value;
 $('#sLp').onclick=()=>tone(sMidi('#sLn','#sLo'),1200);$('#sHp').onclick=()=>tone(sMidi('#sHn','#sHo'),1200);
+$('#sCap').onclick=async()=>{
+  if(busy){cancel=true;return}
+  if(!(await startMic()))return;
+  busy=true;cancel=false;const ms={},b=$('#sCap'),m=$('#sCapMsg');b.textContent='Detener';
+  await collect(30000,(f,e)=>{m.textContent='Escuchando… '+Math.ceil((30000-e)/1000)+' s';if(f.midi!=null&&f.db>-45){const n=Math.round(f.midi);ms[n]=(ms[n]||0)+f.dt}});
+  busy=false;cancel=false;b.textContent='Cantarla para medirla (30 s)';
+  const ns=Object.keys(ms).map(Number).filter(n=>ms[n]>=250).sort((a,c)=>a-c).filter((n,_,a)=>a.some(k=>k!==n&&Math.abs(k-n)<=5));
+  if(ns.length<2){m.textContent='No alcancé a medir notas sostenidas. Canta más cerca del micrófono y con la música solo en los audífonos.';return}
+  const lo=ns[0],hi=ns[ns.length-1],oc=x=>Math.max(1,Math.min(6,Math.floor(x/12)-1));
+  $('#sLn').value=lo%12;$('#sLo').value=oc(lo);$('#sHn').value=hi%12;$('#sHo').value=oc(hi);
+  m.textContent='Así la cantaste: de '+nm(lo)+' a '+nm(hi)+'. Elige la tonalidad original y calcula.';
+  $('#sGo').click();
+};
 $('#sGo').onclick=()=>{
   const el=$('#sRes'),p=S.profile;el.hidden=false;
   if(!p){el.innerHTML='<p>Primero mide tu voz en la pestaña “Mi voz”.</p>';return}
   const lo=sMidi('#sLn','#sLo'),hi=sMidi('#sHn','#sHo');
   if(hi<=lo){el.innerHTML='<p>La nota aguda tiene que estar sobre la grave.</p>';return}
-  const sh=Math.round((p.tLow+p.tHigh)/2-(lo+hi)/2),nl=lo+sh,nh=hi+sh,key=(+$('#sKey').value+sh%12+12)%12;
+  // Busca el menor cambio de tono de la pista (±6 st) y, si hace falta, cantar una octava abajo o arriba,
+  // que es lo que hace un profesor: un hombre canta temas de voz femenina una octava abajo, no 9 semitonos abajo.
+  let best=null;
+  for(let t=-6;t<=6;t++)for(const o of [0,-12,12]){const a=lo+t+o,b=hi+t+o,out=Math.max(0,p.tLow-a)+Math.max(0,b-p.tHigh),sc=out*10+Math.abs(t)+(o?2:0);if(!best||sc<best.sc)best={t,o,sc}}
+  const t=best.t,o=best.o,sh=t+o,nl=lo+sh,nh=hi+sh,key=(+$('#sKey').value+t+12)%12;
   const fitT=nl>=p.tLow&&nh<=p.tHigh,fitR=nl>=p.low&&nh<=p.high,orig=lo>=p.tLow&&hi<=p.tHigh;
   const verdict=fitT?'<span class="ok">Calza completa dentro de tu zona cómoda.</span>':fitR?'<span class="warn">Calza en tu rango, pero toca los bordes: las notas extremas van a exigirte.</span>':'<span class="bad">La melodía es más ancha que tu rango ('+(hi-lo)+' semitonos contra '+(p.high-p.low)+'). Tendrás que cambiar de octava algún trozo.</span>';
-  el.innerHTML='<h2>'+(sh===0?'Cántala en el tono original':(sh>0?'Súbela ':'Bájala ')+Math.abs(sh)+' semitono'+(Math.abs(sh)>1?'s':''))+'</h2>'+
+  el.innerHTML='<h2>'+(t===0?'Deja la pista en el tono original':(t>0?'Sube la pista ':'Baja la pista ')+Math.abs(t)+' semitono'+(Math.abs(t)>1?'s':''))+(o?' y cántala una octava más '+(o<0?'abajo':'arriba')+' de esas notas':'')+'</h2>'+
    '<div class="kv"><b>Tonalidad</b><span>'+ES[+$('#sKey').value]+' → <b style="color:var(--acc)">'+ES[key]+' ('+EN[key]+')</b></span>'+
    '<b>Melodía en tu tono</b><span>'+nm(nl)+' a '+nm(nh)+'</span><b>Tu zona cómoda</b><span>'+nm(p.tLow)+' a '+nm(p.tHigh)+'</span></div>'+
    '<p>'+verdict+'</p><p class="mut">'+(orig?'En el tono original también calza en tu zona.':'En el tono original se sale de tu zona cómoda '+(hi>p.tHigh?'por arriba ('+(hi-p.tHigh)+' st)':'')+(hi>p.tHigh&&lo<p.tLow?' y ':'')+(lo<p.tLow?'por abajo ('+(p.tLow-lo)+' st)':'')+': por eso terminas imitando el registro del cantante.')+'</p>'+
    '<div class="row"><button id="pNl">▶ Nota grave en mi tono</button><button id="pNh">▶ Nota aguda en mi tono</button></div>'+
-   '<p class="mut">En Ableton: transpone el clip o el instrumental '+(sh>0?'+':'')+sh+' st. Practica cantando sobre la versión transportada mirando que el trazo se quede en la franja verde.</p>';
+   '<p class="mut">En Ableton: transpone el clip o el instrumental '+(t>0?'+':'')+t+' st. Practica cantando sobre la versión transportada mirando que el trazo se quede en la franja verde.</p>';
   $('#pNl').onclick=()=>tone(nl,1200);$('#pNh').onclick=()=>tone(nh,1200);
+};
+
+/* ---------- grabarme ---------- */
+const recs=[];let rec=null,recT=0;
+function renderRecs(){$('#recList').innerHTML=recs.map(r=>'<p class="mut" style="margin:10px 0 0">Grabación de las '+r.t+'</p><audio controls src="'+r.url+'"></audio>').join('')}
+$('#recGo').onclick=async()=>{
+  if(rec&&rec.state==='recording'){rec.stop();return}
+  if(!(await startMic()))return;
+  if(!window.MediaRecorder){$('#recMsg').textContent='Este navegador no permite grabar.';return}
+  const ch=[];rec=new MediaRecorder(micStream);rec.ondataavailable=e=>{if(e.data.size)ch.push(e.data)};
+  rec.onstop=()=>{clearTimeout(recT);recs.unshift({url:URL.createObjectURL(new Blob(ch,{type:rec.mimeType||'audio/webm'})),t:new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})});
+    if(recs.length>4)URL.revokeObjectURL(recs.pop().url);renderRecs();$('#recGo').textContent='Grabar 20 s';
+    $('#recMsg').textContent='Escúchala con audífonos. Las grabaciones se borran al cerrar la página.'};
+  rec.start();$('#recGo').textContent='Detener';$('#recMsg').textContent='Grabando…';
+  recT=setTimeout(()=>{if(rec.state==='recording')rec.stop()},20000);
 };
 
 renderProfile();showStep();setRoot(null);renderHist();
