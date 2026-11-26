@@ -245,19 +245,27 @@ function yin(b,sr){
   for(let t=1;t<=tMax;t++){let s=0;for(let i=0;i<W;i++){const x=b[i]-b[i+t];s+=x*x}run+=s;d[t]=run?s*t/run:1}
   let tau=-1;
   for(let t=tMin;t<tMax;t++)if(d[t]<0.15){while(t+1<tMax&&d[t+1]<d[t])t++;tau=t;break}
-  if(tau<0){let mn=1;for(let t=tMin;t<tMax;t++)if(d[t]<mn){mn=d[t];tau=t}if(mn>0.3)return{f:0,rms}}
+  if(tau<0)return{f:0,rms}; // sin periodicidad clara = ruido, no voz
   let sh=0;if(tau>1&&tau<tMax){const a=d[tau-1],c=d[tau+1],den=a-2*d[tau]+c;if(den)sh=(a-c)/(2*den)}
   return{f:sr/(tau+sh),rms};
 }
-let lastT=0;const med=[];
+let lastT=0,floor=0,gated=true;const med=[];
 function loop(ts){
   requestAnimationFrame(loop);
   if(ts-lastT<33)return;const dt=Math.min(ts-lastT,120);lastT=ts;
   analyser.getFloatTimeDomainData(buf);
   const r=yin(buf,ctx.sampleRate),db=20*Math.log10(Math.max(r.rms,1e-6));
+  // Compuerta de ruido: aprende el ruido de fondo de la sala y solo acepta sonido al menos 12 dB más fuerte.
+  if(!floor)floor=r.rms;
+  if(r.rms<floor*2)floor=floor*0.97+r.rms*0.03;else floor*=1.0015;
+  gated=r.rms<Math.max(0.005,floor*4);
   let midi=null;
-  if(r.f){med.push(f2m(r.f));if(med.length>5)med.shift();midi=median(med)}else med.length=0;
-  frame={midi,db,dt,t:ts,hz:r.f};
+  if(r.f&&!gated){
+    med.push(f2m(r.f));if(med.length>5)med.shift();
+    // Solo se muestra si las últimas 3 lecturas coinciden (±0,7 semitono): la voz es estable, el ruido salta.
+    const l3=med.slice(-3);if(l3.length===3&&Math.max(...l3)-Math.min(...l3)<=0.7)midi=median(med);
+  }else med.length=0;
+  frame={midi,db,dt,t:ts,hz:r.f,gated};
   listeners.forEach(fn=>fn(frame));
   drawMon(frame);
 }
@@ -286,7 +294,7 @@ function volZone(db){
 }
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function drawMon(f){
-  const p=S.profile,[vz,vc]=volZone(f.db);
+  const p=S.profile,[vz,vc]=f.gated?['silencio (ruido de fondo)','--mut']:volZone(f.db);
   $('#vfill').style.width=Math.max(0,Math.min(100,(f.db+60)/60*100))+'%';
   $('#vfill').style.background='var('+vc+')';
   $('#vtxt').textContent=vz;$('#vdb').textContent=f.db>-90?f.db.toFixed(0)+' dB':'';
