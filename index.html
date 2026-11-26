@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14181d">
 <title>Mi Voz</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 /* Layout: monitor fijo arriba (nota, afinación, volumen, trazo) y debajo pestañas de tarea. */
 :root{
@@ -62,7 +65,7 @@ li{margin:3px 0}
 <body>
 <header>
   <h1>Mi Voz</h1>
-  <button id="micBtn" class="pri">Activar micrófono</button>
+  <div class="row"><button id="instBtn" hidden>Instalar app</button><button id="micBtn" class="pri">Activar micrófono</button></div>
 </header>
 
 <section class="card" id="mon">
@@ -549,6 +552,11 @@ $('#recGo').onclick=async()=>{
 };
 
 renderProfile();showStep();setRoot(null);renderHist();
+/* instalable como app (Chrome / Samsung Internet) */
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+let instEv=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#instBtn').hidden=false});
+$('#instBtn').onclick=async()=>{if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$('#instBtn').hidden=true};
 </script>
 </body>
 </html>
